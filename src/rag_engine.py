@@ -9,7 +9,7 @@ from chromadb.utils import embedding_functions
 
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import KNOWLEDGE_DIR, CHROMA_DB_DIR, OPENAI_API_KEY, EMBEDDING_MODEL
+from config import KNOWLEDGE_DIR, CHROMA_DB_DIR, OPENAI_API_KEY, GEMINI_API_KEY, EMBEDDING_MODEL
 
 
 class RAGEngine:
@@ -22,12 +22,26 @@ class RAGEngine:
         self._initialized = False
     
     def _get_embedding_function(self):
-        """Get OpenAI embedding function."""
+        """Get embedding function based on available API keys."""
         if self._embedding_fn is None:
-            self._embedding_fn = embedding_functions.OpenAIEmbeddingFunction(
-                api_key=OPENAI_API_KEY,
-                model_name=EMBEDDING_MODEL
-            )
+            if OPENAI_API_KEY:
+                # Use OpenAI embeddings (best quality)
+                print("使用 OpenAI Embedding")
+                self._embedding_fn = embedding_functions.OpenAIEmbeddingFunction(
+                    api_key=OPENAI_API_KEY,
+                    model_name=EMBEDDING_MODEL
+                )
+            elif GEMINI_API_KEY:
+                # Use Google/Gemini embeddings
+                print("使用 Google Embedding")
+                self._embedding_fn = embedding_functions.GoogleGenerativeAiEmbeddingFunction(
+                    api_key=GEMINI_API_KEY,
+                    model_name="models/embedding-001"
+                )
+            else:
+                # Fallback to local embeddings (sentence-transformers)
+                print("使用本地 Embedding (sentence-transformers)")
+                self._embedding_fn = embedding_functions.DefaultEmbeddingFunction()
         return self._embedding_fn
     
     def _get_client(self) -> chromadb.PersistentClient:

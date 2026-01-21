@@ -1,17 +1,23 @@
-"""LLM Agent for ChatBI system using OpenAI API with Function Calling."""
+"""LLM Agent for ChatBI system using LiteLLM (supports OpenAI, Gemini, etc.)."""
 
 import json
-from typing import Optional, Generator
-from openai import OpenAI
+from typing import Optional
+import litellm
 
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from config import OPENAI_API_KEY, OPENAI_MODEL, OPENAI_BASE_URL, validate_config
+from config import LLM_MODEL, OPENAI_API_KEY, GEMINI_API_KEY, validate_config
 from .tools import TOOLS, execute_tool, format_tool_result
 from .rag_engine import rag_engine
 from .data_loader import data_loader
+
+# Configure LiteLLM API keys
+if OPENAI_API_KEY:
+    litellm.api_key = OPENAI_API_KEY
+if GEMINI_API_KEY:
+    litellm.gemini_key = GEMINI_API_KEY
 
 
 SYSTEM_PROMPT = """你是一个专业的零售销售数据分析助手（ChatBI）。你的职责是帮助用户分析销售数据，回答关于销售表现、趋势、对比等问题。
@@ -44,20 +50,18 @@ SYSTEM_PROMPT = """你是一个专业的零售销售数据分析助手（ChatBI�
 
 
 class ChatBIAgent:
-    """LLM Agent that handles conversation and tool calling."""
+    """LLM Agent that handles conversation and tool calling via LiteLLM."""
     
     def __init__(self):
         validate_config()
         
-        # Initialize OpenAI client
-        client_kwargs = {"api_key": OPENAI_API_KEY}
-        if OPENAI_BASE_URL:
-            client_kwargs["base_url"] = OPENAI_BASE_URL
-        self.client = OpenAI(**client_kwargs)
-        
-        self.model = OPENAI_MODEL
+        # LiteLLM handles client initialization automatically
+        self.model = LLM_MODEL
         self.conversation_history: list[dict] = []
         self._initialized = False
+        
+        # Log which model is being used
+        print(f"使用模型: {self.model}")
     
     def initialize(self):
         """Initialize the agent (RAG engine, etc.)."""
@@ -126,9 +130,9 @@ class ChatBIAgent:
             "content": full_message
         })
         
-        # Call OpenAI API with tools
+        # Call LLM API with tools (supports OpenAI, Gemini, etc.)
         try:
-            response = self.client.chat.completions.create(
+            response = litellm.completion(
                 model=self.model,
                 messages=self.conversation_history,
                 tools=TOOLS,
@@ -181,7 +185,7 @@ class ChatBIAgent:
             
             # Get next response from LLM
             try:
-                response = self.client.chat.completions.create(
+                response = litellm.completion(
                     model=self.model,
                     messages=self.conversation_history,
                     tools=TOOLS,
