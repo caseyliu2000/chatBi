@@ -12,3 +12,6 @@ chromadb>=0.4.22
 
 # CLI enhancements
 rich>=13.7.0
+
+#google API 
+google-generativeai
