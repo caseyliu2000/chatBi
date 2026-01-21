@@ -5,36 +5,33 @@ from pathlib import Path
 from typing import Optional
 
 import chromadb
-from chromadb.utils import embedding_functions
+from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import KNOWLEDGE_DIR, CHROMA_DB_DIR, GEMINI_API_KEY
+from config import KNOWLEDGE_DIR, CHROMA_DB_DIR
 
 
 class RAGEngine:
-    """RAG Engine using ChromaDB for semantic search."""
+    """RAG Engine using ChromaDB for semantic search with hybrid retrieval."""
     
     def __init__(self):
         self._client: Optional[chromadb.PersistentClient] = None
         self._embedding_fn = None
         self._collections = {}
         self._initialized = False
+        # SKU 索引用于精确匹配（混合检索）
+        self._sku_index: dict = {}  # {关键词: sku_info}
     
     def _get_embedding_function(self):
-        """Get embedding function - using Gemini Embedding for better quality."""
+        """Get embedding function - using BGE for better Chinese support."""
         if self._embedding_fn is None:
-            if GEMINI_API_KEY:
-                # 使用 Gemini Embedding（质量更高，支持中文）
-                print("使用 Gemini Embedding (models/text-embedding-004)")
-                self._embedding_fn = embedding_functions.GoogleGenerativeAiEmbeddingFunction(
-                    api_key=GEMINI_API_KEY,
-                    model_name="models/text-embedding-004"
-                )
-            else:
-                # 降级到本地 Embedding
-                print("警告: 未配置 GEMINI_API_KEY，使用本地 Embedding")
-                self._embedding_fn = embedding_functions.DefaultEmbeddingFunction()
+            # 使用 BGE 中文模型（首次运行会下载约 1.3GB）
+            # BGE 是目前中文 Embedding 效果最好的开源模型
+            print("使用 BGE 中文 Embedding (BAAI/bge-large-zh-v1.5)")
+            self._embedding_fn = SentenceTransformerEmbeddingFunction(
+                model_name="BAAI/bge-large-zh-v1.5"
+            )
         return self._embedding_fn
     
     def _get_client(self) -> chromadb.PersistentClient:
@@ -99,6 +96,9 @@ class RAGEngine:
         self._load_metric_definitions(force_rebuild)
         self._load_function_docs(force_rebuild)
         
+        # 构建 SKU 索引用于精确匹配
+        self._build_sku_index()
+        
         self._initialized = True
     
     def _load_sku_metadata(self, force: bool = False):
@@ -147,6 +147,77 @@ class RAGEngine:
         
         if documents:
             collection.add(documents=documents, metadatas=metadatas, ids=ids)
+    
+    def _build_sku_index(self):
+        """构建 SKU 索引用于精确匹配（混合检索的关键词部分）"""
+        sku_file = KNOWLEDGE_DIR / "sku_metadata.json"
+        if not sku_file.exists():
+            return
+        
+        with open(sku_file, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        
+        self._sku_index = {}
+        
+        for sku in data.get('skus', []):
+            sku_info = {
+                "sku_id": sku['sku_id'],
+                "sku_name": sku['sku_name'],
+                "category": sku['category']
+            }
+            
+            # 索引 SKU 名称（精确匹配和包含匹配）
+            sku_name_lower = sku['sku_name'].lower()
+            self._sku_index[sku_name_lower] = sku_info
+            
+            # 索引所有别名
+            for alias in sku.get('aliases', []):
+                alias_lower = alias.lower()
+                self._sku_index[alias_lower] = sku_info
+            
+            # 索引 SKU ID
+            self._sku_index[sku['sku_id'].lower()] = sku_info
+    
+    def _exact_match_sku(self, query: str) -> list[dict]:
+        """
+        精确匹配 SKU（混合检索的第一步）
+        
+        Args:
+            query: 用户查询
+            
+        Returns:
+            精确匹配的 SKU 列表
+        """
+        query_lower = query.lower().strip()
+        matches = []
+        seen_sku_ids = set()
+        
+        # 1. 完全匹配
+        if query_lower in self._sku_index:
+            sku_info = self._sku_index[query_lower]
+            if sku_info['sku_id'] not in seen_sku_ids:
+                matches.append({
+                    **sku_info,
+                    "relevance": 1.0,
+                    "match_type": "exact"
+                })
+                seen_sku_ids.add(sku_info['sku_id'])
+        
+        # 2. 包含匹配（query 包含在关键词中，或关键词包含在 query 中）
+        for keyword, sku_info in self._sku_index.items():
+            if sku_info['sku_id'] in seen_sku_ids:
+                continue
+            
+            # 检查是否有包含关系
+            if query_lower in keyword or keyword in query_lower:
+                matches.append({
+                    **sku_info,
+                    "relevance": 0.9,
+                    "match_type": "contains"
+                })
+                seen_sku_ids.add(sku_info['sku_id'])
+        
+        return matches
     
     def _load_metric_definitions(self, force: bool = False):
         """Load metric definitions into ChromaDB."""
@@ -224,10 +295,10 @@ class RAGEngine:
     
     def search_sku(self, query: str, top_k: int = 3) -> list[dict]:
         """
-        Search for SKUs by name or description.
+        混合检索 SKU：精确匹配优先，向量检索兜底
         
         Args:
-            query: Search query (e.g., "红色可乐", "薯片")
+            query: Search query (e.g., "可口可乐", "薯片")
             top_k: Number of results to return
             
         Returns:
@@ -236,6 +307,14 @@ class RAGEngine:
         if not self._initialized:
             self.initialize()
         
+        # Step 1: 精确匹配（关键词匹配）
+        exact_matches = self._exact_match_sku(query)
+        
+        if exact_matches:
+            # 如果有精确匹配，直接返回（优先级最高）
+            return exact_matches[:top_k]
+        
+        # Step 2: 向量检索（语义匹配，作为 fallback）
         collection = self._collections['sku']
         results = collection.query(
             query_texts=[query],
@@ -250,7 +329,8 @@ class RAGEngine:
                     "sku_id": metadata.get('sku_id'),
                     "sku_name": metadata.get('sku_name'),
                     "category": metadata.get('category'),
-                    "relevance": 1 - (results['distances'][0][i] if results['distances'] else 0)
+                    "relevance": 1 - (results['distances'][0][i] if results['distances'] else 0),
+                    "match_type": "vector"
                 })
         
         return matches

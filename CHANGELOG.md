@@ -4,16 +4,58 @@
 
 ---
 
+## [v0.2.1] - 2026-01-21
+
+**分支**: `dev02/mvpImprove`
+
+### 问题修复
+
+#### 中文搜索不准确
+- **问题**: Gemini Embedding 对中文语义理解不佳，搜索"可口可乐"匹配到"统一方便面"
+- **解决**: 切换到 **BGE 中文模型** + **混合检索**
+
+### 新增功能
+
+#### 1. BGE 中文 Embedding
+- 切换到 `BAAI/bge-large-zh-v1.5`（目前中文 Embedding 效果最好的开源模型）
+- 首次运行会自动下载模型（约 1.3GB）
+- 离线可用，无需 API Key
+
+#### 2. 混合检索（Hybrid Search）
+- **精确匹配优先**: 关键词/别名完全匹配时直接返回
+- **向量检索兜底**: 精确匹配无结果时使用语义检索
+- 大幅提升 SKU 搜索准确率
+
+```
+搜索流程：
+用户输入 → 精确匹配（SKU名/别名）→ 匹配成功 → 返回结果
+                ↓ 匹配失败
+           向量检索（BGE语义匹配）→ 返回结果
+```
+
+### 文件变更
+
+| 文件 | 变更类型 | 说明 |
+|------|----------|------|
+| `src/rag_engine.py` | 修改 | 切换到 BGE + 实现混合检索 |
+| `requirements.txt` | 修改 | 添加 `sentence-transformers` 依赖 |
+
+### 技术细节
+- 新增 `_build_sku_index()` 方法构建关键词索引
+- 新增 `_exact_match_sku()` 方法实现精确匹配
+- 修改 `search_sku()` 方法实现混合检索逻辑
+
+---
+
 ## [v0.2.0] - 2026-01-21
 
 **分支**: `dev02/mvpImprove`
 
 ### 新增功能
 
-#### 1. Embedding 升级
-- 从本地 `sentence-transformers` 切换到 **Gemini Embedding** (`models/text-embedding-004`)
-- 中文语义检索质量显著提升
-- 保留降级机制：未配置 `GEMINI_API_KEY` 时自动回退到本地 Embedding
+#### 1. Embedding 升级（已在 v0.2.1 替换）
+- 从本地 `sentence-transformers` 切换到 Gemini Embedding
+- 中文语义检索质量有提升，但仍有不准确问题
 
 #### 2. 年度汇总查询
 新增全年销售数据查询能力：

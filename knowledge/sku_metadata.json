@@ -3,14 +3,14 @@
     {
       "sku_id": "SKU001",
       "sku_name": "可口可乐 500ml",
-      "aliases": ["可乐", "红色可乐", "Coca-Cola", "coke", "肥宅快乐水"],
+      "aliases": ["可乐", "红色可乐", "Coca-Cola", "coke", "肥宅快乐水", "可口可乐"],
       "category": "饮料",
       "description": "经典碳酸饮料，500毫升装瓶装可口可乐"
     },
     {
       "sku_id": "SKU002",
       "sku_name": "百事可乐 500ml",
-      "aliases": ["百事", "蓝色可乐", "Pepsi", "pepsi cola"],
+      "aliases": ["百事", "蓝色可乐", "Pepsi", "pepsi cola", "百事可乐"],
       "category": "饮料",
       "description": "碳酸饮料，500毫升装瓶装百事可乐"
     },

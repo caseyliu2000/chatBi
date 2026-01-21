@@ -7,11 +7,11 @@ python-dotenv>=1.0.0
 # Vector database
 chromadb>=0.4.22
 
-# Embedding (using OpenAI embeddings via chromadb)
-# No additional package needed as we use OpenAI API
+# Embedding - BGE 中文模型（需要 sentence-transformers）
+sentence-transformers>=2.2.2
 
 # CLI enhancements
 rich>=13.7.0
 
-#google API 
+# Google API (optional, for Gemini LLM)
 google-generativeai
