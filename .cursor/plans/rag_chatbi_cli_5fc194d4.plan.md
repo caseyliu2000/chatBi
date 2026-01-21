@@ -4,32 +4,32 @@ overview: 构建一个基于 RAG + OpenAI Function Calling 的 CLI 零售数据�
 todos:
   - id: setup-project
     content: 创建项目结构、requirements.txt 和配置管理
-    status: pending
+    status: completed
   - id: prepare-data
     content: 生成模拟销售数据 CSV 和日历辅助表
-    status: pending
+    status: completed
   - id: impl-calculator
     content: 实现指标计算引擎（聚合、同比、环比、排名）
-    status: pending
+    status: completed
   - id: impl-rag
     content: 实现 RAG 引擎（ChromaDB + 知识库文档）
-    status: pending
+    status: completed
     dependencies:
       - setup-project
   - id: impl-tools
     content: 定义 Function Calling schema 和工具函数
-    status: pending
+    status: completed
     dependencies:
       - impl-calculator
   - id: impl-agent
     content: 实现 LLM Agent 主逻辑
-    status: pending
+    status: completed
     dependencies:
       - impl-rag
       - impl-tools
   - id: impl-cli
     content: 实现 CLI 入口和多轮对话
-    status: pending
+    status: completed
     dependencies:
       - impl-agent
 ---
