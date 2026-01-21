@@ -9,7 +9,7 @@ from chromadb.utils import embedding_functions
 
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import KNOWLEDGE_DIR, CHROMA_DB_DIR
+from config import KNOWLEDGE_DIR, CHROMA_DB_DIR, GEMINI_API_KEY
 
 
 class RAGEngine:
@@ -22,12 +22,19 @@ class RAGEngine:
         self._initialized = False
     
     def _get_embedding_function(self):
-        """Get embedding function - using local embeddings to avoid network issues."""
+        """Get embedding function - using Gemini Embedding for better quality."""
         if self._embedding_fn is None:
-            # 使用本地 Embedding（sentence-transformers），无需网络连接
-            # 首次运行会自动下载模型（约 90MB），之后离线可用
-            print("使用本地 Embedding (all-MiniLM-L6-v2)")
-            self._embedding_fn = embedding_functions.DefaultEmbeddingFunction()
+            if GEMINI_API_KEY:
+                # 使用 Gemini Embedding（质量更高，支持中文）
+                print("使用 Gemini Embedding (models/text-embedding-004)")
+                self._embedding_fn = embedding_functions.GoogleGenerativeAiEmbeddingFunction(
+                    api_key=GEMINI_API_KEY,
+                    model_name="models/text-embedding-004"
+                )
+            else:
+                # 降级到本地 Embedding
+                print("警告: 未配置 GEMINI_API_KEY，使用本地 Embedding")
+                self._embedding_fn = embedding_functions.DefaultEmbeddingFunction()
         return self._embedding_fn
     
     def _get_client(self) -> chromadb.PersistentClient:

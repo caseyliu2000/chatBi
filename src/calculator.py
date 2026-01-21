@@ -493,6 +493,225 @@ class MetricsCalculator:
             "skus": merged.to_dict('records')
         }
     
+    # ==================== Yearly & Period Aggregate Metrics ====================
+    
+    def get_yearly_summary(self, year: int) -> dict:
+        """
+        Get yearly summary metrics.
+        
+        Args:
+            year: Year (e.g., 2025)
+            
+        Returns:
+            Dictionary with total_quantity, total_revenue, avg_price, sku_count, monthly_breakdown
+        """
+        year_str = str(year)
+        yearly_data = self.df[self.df['year_month'].str.startswith(year_str)]
+        
+        if yearly_data.empty:
+            available_years = sorted(self.df['year_month'].str[:4].unique().tolist())
+            return {
+                "error": f"No data available for year {year}",
+                "available_years": available_years
+            }
+        
+        total_quantity = int(yearly_data['quantity'].sum())
+        total_revenue = float(yearly_data['revenue'].sum())
+        avg_price = float(total_revenue / total_quantity) if total_quantity > 0 else 0
+        sku_count = yearly_data['sku_id'].nunique()
+        
+        # Monthly breakdown
+        monthly_breakdown = yearly_data.groupby('year_month').agg({
+            'quantity': 'sum',
+            'revenue': 'sum'
+        }).reset_index()
+        monthly_breakdown.columns = ['year_month', 'quantity', 'revenue']
+        monthly_breakdown = monthly_breakdown.sort_values('year_month')
+        
+        return {
+            "year": year,
+            "total_quantity": total_quantity,
+            "total_revenue": round(total_revenue, 2),
+            "avg_price": round(avg_price, 2),
+            "sku_count": sku_count,
+            "months_with_data": len(monthly_breakdown),
+            "monthly_breakdown": monthly_breakdown.to_dict('records')
+        }
+    
+    def get_sku_yearly_metrics(self, sku_id: str, year: int) -> dict:
+        """
+        Get yearly metrics for a specific SKU.
+        
+        Args:
+            sku_id: SKU identifier (e.g., 'SKU001')
+            year: Year (e.g., 2025)
+            
+        Returns:
+            Dictionary with SKU-specific yearly metrics
+        """
+        year_str = str(year)
+        sku_yearly_data = self.df[
+            (self.df['sku_id'] == sku_id) & 
+            (self.df['year_month'].str.startswith(year_str))
+        ]
+        
+        if sku_yearly_data.empty:
+            # Check if SKU exists at all
+            all_sku_data = self.df[self.df['sku_id'] == sku_id]
+            if all_sku_data.empty:
+                return {
+                    "error": f"SKU {sku_id} not found",
+                    "available_skus": [s['sku_id'] for s in data_loader.get_available_skus()]
+                }
+            available_years = sorted(all_sku_data['year_month'].str[:4].unique().tolist())
+            return {
+                "error": f"No data for SKU {sku_id} in year {year}",
+                "available_years_for_sku": available_years
+            }
+        
+        sku_name = sku_yearly_data['sku_name'].iloc[0]
+        category = sku_yearly_data['category'].iloc[0]
+        total_quantity = int(sku_yearly_data['quantity'].sum())
+        total_revenue = float(sku_yearly_data['revenue'].sum())
+        avg_price = float(total_revenue / total_quantity) if total_quantity > 0 else 0
+        
+        # Calculate share of total yearly revenue
+        yearly_total = self.df[self.df['year_month'].str.startswith(year_str)]['revenue'].sum()
+        revenue_share = (total_revenue / yearly_total * 100) if yearly_total > 0 else 0
+        
+        # Monthly breakdown for this SKU
+        monthly_breakdown = sku_yearly_data.groupby('year_month').agg({
+            'quantity': 'sum',
+            'revenue': 'sum'
+        }).reset_index()
+        monthly_breakdown.columns = ['year_month', 'quantity', 'revenue']
+        monthly_breakdown = monthly_breakdown.sort_values('year_month')
+        
+        return {
+            "sku_id": sku_id,
+            "sku_name": sku_name,
+            "category": category,
+            "year": year,
+            "total_quantity": total_quantity,
+            "total_revenue": round(total_revenue, 2),
+            "avg_price": round(avg_price, 2),
+            "revenue_share": round(revenue_share, 2),
+            "months_with_data": len(monthly_breakdown),
+            "monthly_breakdown": monthly_breakdown.to_dict('records')
+        }
+    
+    def get_period_summary(self, start_month: str, end_month: str) -> dict:
+        """
+        Get summary metrics for a custom time period.
+        
+        Args:
+            start_month: Start month in format 'YYYY-MM' (inclusive)
+            end_month: End month in format 'YYYY-MM' (inclusive)
+            
+        Returns:
+            Dictionary with period metrics
+        """
+        period_data = self.df[
+            (self.df['year_month'] >= start_month) & 
+            (self.df['year_month'] <= end_month)
+        ]
+        
+        if period_data.empty:
+            return {
+                "error": f"No data available for period {start_month} to {end_month}",
+                "available_months": data_loader.get_available_months()
+            }
+        
+        total_quantity = int(period_data['quantity'].sum())
+        total_revenue = float(period_data['revenue'].sum())
+        avg_price = float(total_revenue / total_quantity) if total_quantity > 0 else 0
+        sku_count = period_data['sku_id'].nunique()
+        
+        # Monthly breakdown
+        monthly_breakdown = period_data.groupby('year_month').agg({
+            'quantity': 'sum',
+            'revenue': 'sum'
+        }).reset_index()
+        monthly_breakdown.columns = ['year_month', 'quantity', 'revenue']
+        monthly_breakdown = monthly_breakdown.sort_values('year_month')
+        
+        return {
+            "start_month": start_month,
+            "end_month": end_month,
+            "total_quantity": total_quantity,
+            "total_revenue": round(total_revenue, 2),
+            "avg_price": round(avg_price, 2),
+            "sku_count": sku_count,
+            "months_count": len(monthly_breakdown),
+            "monthly_breakdown": monthly_breakdown.to_dict('records')
+        }
+    
+    def get_sku_period_metrics(self, sku_id: str, start_month: str, end_month: str) -> dict:
+        """
+        Get metrics for a specific SKU over a custom time period.
+        
+        Args:
+            sku_id: SKU identifier
+            start_month: Start month in format 'YYYY-MM' (inclusive)
+            end_month: End month in format 'YYYY-MM' (inclusive)
+            
+        Returns:
+            Dictionary with SKU-specific period metrics
+        """
+        sku_period_data = self.df[
+            (self.df['sku_id'] == sku_id) & 
+            (self.df['year_month'] >= start_month) & 
+            (self.df['year_month'] <= end_month)
+        ]
+        
+        if sku_period_data.empty:
+            # Check if SKU exists at all
+            all_sku_data = self.df[self.df['sku_id'] == sku_id]
+            if all_sku_data.empty:
+                return {
+                    "error": f"SKU {sku_id} not found",
+                    "available_skus": [s['sku_id'] for s in data_loader.get_available_skus()]
+                }
+            return {
+                "error": f"No data for SKU {sku_id} in period {start_month} to {end_month}",
+                "available_months_for_sku": sorted(all_sku_data['year_month'].unique().tolist())
+            }
+        
+        sku_name = sku_period_data['sku_name'].iloc[0]
+        category = sku_period_data['category'].iloc[0]
+        total_quantity = int(sku_period_data['quantity'].sum())
+        total_revenue = float(sku_period_data['revenue'].sum())
+        avg_price = float(total_revenue / total_quantity) if total_quantity > 0 else 0
+        
+        # Calculate share of total period revenue
+        period_total = self.df[
+            (self.df['year_month'] >= start_month) & 
+            (self.df['year_month'] <= end_month)
+        ]['revenue'].sum()
+        revenue_share = (total_revenue / period_total * 100) if period_total > 0 else 0
+        
+        # Monthly breakdown
+        monthly_breakdown = sku_period_data.groupby('year_month').agg({
+            'quantity': 'sum',
+            'revenue': 'sum'
+        }).reset_index()
+        monthly_breakdown.columns = ['year_month', 'quantity', 'revenue']
+        monthly_breakdown = monthly_breakdown.sort_values('year_month')
+        
+        return {
+            "sku_id": sku_id,
+            "sku_name": sku_name,
+            "category": category,
+            "start_month": start_month,
+            "end_month": end_month,
+            "total_quantity": total_quantity,
+            "total_revenue": round(total_revenue, 2),
+            "avg_price": round(avg_price, 2),
+            "revenue_share": round(revenue_share, 2),
+            "months_count": len(monthly_breakdown),
+            "monthly_breakdown": monthly_breakdown.to_dict('records')
+        }
+    
     # ==================== Sales Decomposition (Bonus) ====================
     
     def decompose_revenue_change(self, year_month: str, comparison_type: str = "YoY") -> dict:

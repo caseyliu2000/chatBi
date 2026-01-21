@@ -257,6 +257,111 @@ TOOLS = [
                 "required": []
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_yearly_summary",
+            "description": "获取某年的整体销售汇总数据，包括全年总销量、总销售额、各月明细",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "year": {
+                        "type": "integer",
+                        "description": "年份，例如 2025"
+                    }
+                },
+                "required": ["year"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_sku_yearly_metrics",
+            "description": "获取某个SKU的全年销售数据，包括全年总销量、总销售额、各月明细",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sku_id": {
+                        "type": "string",
+                        "description": "SKU编号，例如 'SKU001'"
+                    },
+                    "year": {
+                        "type": "integer",
+                        "description": "年份，例如 2025"
+                    }
+                },
+                "required": ["sku_id", "year"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_period_summary",
+            "description": "获取自定义时间段的整体销售汇总数据",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "start_month": {
+                        "type": "string",
+                        "description": "起始月份，格式为 YYYY-MM，例如 '2025-01'"
+                    },
+                    "end_month": {
+                        "type": "string",
+                        "description": "结束月份，格式为 YYYY-MM，例如 '2025-12'"
+                    }
+                },
+                "required": ["start_month", "end_month"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_sku_period_metrics",
+            "description": "获取某个SKU在自定义时间段的销售数据",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sku_id": {
+                        "type": "string",
+                        "description": "SKU编号，例如 'SKU001'"
+                    },
+                    "start_month": {
+                        "type": "string",
+                        "description": "起始月份，格式为 YYYY-MM"
+                    },
+                    "end_month": {
+                        "type": "string",
+                        "description": "结束月份，格式为 YYYY-MM"
+                    }
+                },
+                "required": ["sku_id", "start_month", "end_month"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_sku_yearly_metrics",
+            "description": "通过商品名称（支持模糊搜索）查询全年销售数据",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "product_name": {
+                        "type": "string",
+                        "description": "商品名称或关键词，例如 '可乐'、'薯片'"
+                    },
+                    "year": {
+                        "type": "integer",
+                        "description": "年份，例如 2025"
+                    }
+                },
+                "required": ["product_name", "year"]
+            }
+        }
     }
 ]
 
@@ -366,6 +471,58 @@ def execute_tool(tool_name: str, arguments: dict) -> dict:
                 "sku_count": len(data_loader.get_available_skus()),
                 "sample_skus": data_loader.get_available_skus()[:5]
             }
+        
+        elif tool_name == "get_yearly_summary":
+            return calculator.get_yearly_summary(arguments["year"])
+        
+        elif tool_name == "get_sku_yearly_metrics":
+            return calculator.get_sku_yearly_metrics(
+                arguments["sku_id"],
+                arguments["year"]
+            )
+        
+        elif tool_name == "get_period_summary":
+            return calculator.get_period_summary(
+                arguments["start_month"],
+                arguments["end_month"]
+            )
+        
+        elif tool_name == "get_sku_period_metrics":
+            return calculator.get_sku_period_metrics(
+                arguments["sku_id"],
+                arguments["start_month"],
+                arguments["end_month"]
+            )
+        
+        elif tool_name == "search_sku_yearly_metrics":
+            # Use RAG to find matching SKU, then get yearly metrics
+            product_name = arguments["product_name"]
+            year = arguments["year"]
+            
+            # Search SKU via RAG
+            sku_matches = rag_engine.search_sku(product_name, top_k=3)
+            
+            if not sku_matches:
+                return {
+                    "error": f"未找到与 '{product_name}' 匹配的商品",
+                    "suggestion": "请尝试其他关键词或查看可用商品列表"
+                }
+            
+            # Get yearly metrics for the best match
+            best_match = sku_matches[0]
+            result = calculator.get_sku_yearly_metrics(best_match["sku_id"], year)
+            
+            # Add matching info
+            if "error" not in result:
+                result["search_query"] = product_name
+                result["match_confidence"] = best_match.get("relevance", 0)
+                if len(sku_matches) > 1:
+                    result["other_matches"] = [
+                        {"sku_id": m["sku_id"], "sku_name": m["sku_name"]}
+                        for m in sku_matches[1:]
+                    ]
+            
+            return result
         
         else:
             return {"error": f"Unknown tool: {tool_name}"}
